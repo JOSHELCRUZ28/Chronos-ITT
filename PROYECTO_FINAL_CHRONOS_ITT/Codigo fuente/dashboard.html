@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chronos ITT | Panel</title>
+  <link rel="icon" href="logo.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Generación de QR (vista Docente) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Escaneo de QR con cámara (vista Alumno) -->
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Generación de reportes de asistencia en PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body class="dashboard-page">
+  <header class="topbar">
+    <div class="brand"><img src="logo.png" alt="Chronos ITT Logo" class="brand-logo"> Chronos ITT</div>
+    <div class="topbar-right">
+      <span id="userRoleLabel" class="role-label">Panel</span>
+      <button id="notificationsBell" class="btn btn-ghost notifications-bell" type="button" aria-label="Ver alertas de faltas" hidden>
+        <svg class="header-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path>
+          <path d="M10 21h4"></path>
+        </svg>
+        <span id="notificationsCount" class="notification-count" hidden></span>
+      </button>
+      <button id="themeToggle" class="btn btn-ghost icon-button" type="button" aria-label="Activar modo oscuro" aria-pressed="false">
+        <svg class="header-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="sidebar-menu">
+        <nav id="tabs" class="tabs" aria-label="Secciones"></nav>
+      </div>
+      <div class="sidebar-footer">
+        <span id="userName" class="sidebar-user"></span>
+        <button id="logoutBtn" class="btn btn-ghost logout-btn" type="button">
+          <span aria-hidden="true">↪</span> Salir
+        </button>
+      </div>
+    </aside>
+
+    <main class="container">
+
+    <!-- ===== DOCENTE: clase activa ===== -->
+    <section id="view-clase" class="view" hidden>
+      <div class="section-head">
+        <h1>Mis materias</h1>
+        <button id="abrirCrearMateria" class="btn btn-primary" type="button">Crear clase</button>
+      </div>
+
+      <section id="sesionActivaBanner" class="session-notice" aria-live="polite" hidden>
+        <p id="sesionActivaMensaje"></p>
+        <button id="mostrarSesionActiva" class="btn btn-primary" type="button">Volver a la clase activa</button>
+      </section>
+
+      <div id="materiasPanel" class="card">
+        <p id="materiasMensaje" class="muted">Cargando materias...</p>
+        <div id="materiasGrid" class="grid"></div>
+      </div>
+
+      <section id="materiaDetalle" class="materia-detail" hidden></section>
+
+      <div id="sesionNavegacion" class="session-navigation" hidden>
+        <button id="volverMateriasSesion" class="btn btn-ghost" type="button">← Volver a Mis materias</button>
+      </div>
+
+      <div id="conSesion" class="session-grid" hidden>
+        <div class="card qr-card">
+          <h3>Código QR de la sesión</h3>
+          <div id="qrcode"></div>
+          <p id="sesionMateriaInfo" class="muted"></p>
+          <p class="muted">Tolerancia: <span id="tolInfo"></span> min para "Presente"</p>
+          <p class="muted">Inicio: <span id="inicioInfo"></span></p>
+          <button id="cerrarSesion" class="btn btn-danger btn-block">Cerrar sesión de clase</button>
+        </div>
+
+        <div class="card">
+          <h3>Alumnos registrados</h3>
+          <label class="sr-only" for="filtroAlumnosEnVivo">Buscar alumnos</label>
+          <input id="filtroAlumnosEnVivo" type="text" placeholder="Buscar por matrícula o nombre">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Alumno</th><th>Hora</th><th>Estado</th></tr></thead>
+              <tbody id="listaEnVivo"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== DOCENTE: alumnos en riesgo ===== -->
+    <section id="view-alertas" class="view" hidden>
+      <div class="section-head">
+        <h1>Alumnos en riesgo por faltas</h1>
+      </div>
+      <p id="alertasMensaje" class="muted" aria-live="polite"></p>
+      <div id="alertasMaterias" class="risk-alert-groups"></div>
+    </section>
+
+    <!-- ===== DOCENTE: historial de clases pasadas ===== -->
+    <section id="view-historial-sesiones" class="view" hidden>
+      <div class="section-head">
+        <h1>Historial de Clases</h1>
+        <button id="limpiarHistorialSesiones" class="btn btn-danger" type="button">Limpiar historial</button>
+      </div>
+      <label class="sr-only" for="filtroHistorialSesiones">Buscar en el historial</label>
+      <input id="filtroHistorialSesiones" type="text" placeholder="Buscar por materia">
+      <p class="muted">La asistencia registrada muestra alumnos con estado guardado; el porcentaje considera presentes y retardos sobre los inscritos.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Materia</th>
+              <th>Fecha y Hora</th>
+              <th>Asistencia Registrada</th>
+              <th>Porcentaje</th>
+              <th>Alumnos</th>
+            </tr>
+          </thead>
+          <tbody id="historialSesionesTabla">
+            <tr><td colspan="5" class="empty">Selecciona la vista para cargar el historial.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== ALUMNO: clases inscritas ===== -->
+    <section id="view-mis-clases" class="view" hidden>
+      <div id="alumnoClasesHead" class="section-head">
+        <h1>Mis materias</h1>
+        <button id="abrirUnirseMateria" class="btn btn-primary" type="button">➕ Unirse a una clase</button>
+      </div>
+      <p id="clasesAlumnoMensaje" class="muted">Cargando clases...</p>
+      <div id="clasesAlumnoGrid" class="grid"></div>
+      <section id="alumnoMateriaDetalle" class="materia-detail" hidden></section>
+    </section>
+
+    <!-- ===== ALUMNO: mi historial ===== -->
+    <section id="view-historial" class="view" hidden>
+      <h1>Mi historial de asistencias</h1>
+      <div id="historialMaterias" class="grid"></div>
+    </section>
+
+    <!-- ===== ADMIN: resumen por clase ===== -->
+    <section id="view-resumen" class="view" hidden>
+      <h1>Resumen de asistencias por clase</h1>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Materia</th><th>Sesiones</th><th>Presentes</th><th>Retardos</th><th>Faltas</th><th>% Asistencia</th></tr></thead>
+        <tbody id="resumenTabla"><tr><td colspan="6" class="empty">La consulta del resumen aún no está conectada.</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <!-- ==================== VISTAS DE ADMINISTRADOR ==================== -->
+    <section id="view-usuarios" class="view" hidden>
+      <h1>Alta de usuarios</h1>
+      <form id="crearUsuarioForm" class="card">
+        <label for="usuarioIdentificador">Identificador</label>
+        <input id="usuarioIdentificador" name="identificador" type="text" required>
+
+        <label for="usuarioNombre">Nombre completo</label>
+        <input id="usuarioNombre" name="nombre" type="text" required>
+
+        <label for="usuarioPassword">Contraseña</label>
+        <input id="usuarioPassword" name="password" type="password" minlength="4" required>
+
+        <label for="usuarioRol">Rol</label>
+        <select id="usuarioRol" name="rol" required>
+          <option value="docente">Docente</option>
+          <option value="alumno">Alumno</option>
+          <option value="admin">Administrador</option>
+        </select>
+
+        <div id="carreraField" hidden>
+          <label for="usuarioCarrera">Carrera</label>
+          <input id="usuarioCarrera" name="carrera" type="text" value="Ing. en Sistemas Computacionales">
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Registrar usuario</button>
+      </form>
+    </section>
+
+    <section id="view-lista-usuarios" class="view" hidden>
+      <div class="section-head">
+        <h1>Usuarios registrados</h1>
+        <label for="filtroRolUsuarios">Filtrar por rol
+          <select id="filtroRolUsuarios">
+            <option value="">Todos los roles</option>
+            <option value="alumno">Alumnos</option>
+            <option value="docente">Docentes</option>
+            <option value="admin">Administradores</option>
+          </select>
+        </label>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Identificador</th><th>Nombre</th><th>Rol</th><th>Acción</th></tr></thead>
+        <tbody id="usuariosTabla"><tr><td colspan="4" class="empty">Selecciona la pestaña para cargar usuarios.</td></tr></tbody>
+      </table></div>
+    </section>
+    </main>
+  </div>
+
+  <dialog id="editarUsuarioDialog">
+    <form id="editarUsuarioForm" method="dialog">
+      <h2>Editar usuario</h2>
+      <input id="editarUsuarioId" type="hidden">
+
+      <label for="editarUsuarioIdentificador">Identificador</label>
+      <input id="editarUsuarioIdentificador" name="identificador" type="text" required>
+
+      <label for="editarUsuarioNombre">Nombre completo</label>
+      <input id="editarUsuarioNombre" name="nombre" type="text" required>
+
+      <label for="editarUsuarioPassword">Nueva contraseña</label>
+      <input id="editarUsuarioPassword" name="password" type="password" placeholder="Dejar vacío para conservar la actual">
+
+      <label for="editarUsuarioRol">Rol</label>
+      <select id="editarUsuarioRol" name="rol" required>
+        <option value="docente">Docente</option>
+        <option value="alumno">Alumno</option>
+        <option value="admin">Administrador</option>
+      </select>
+
+      <div id="editarCarreraField" hidden>
+        <label for="editarUsuarioCarrera">Carrera</label>
+        <input id="editarUsuarioCarrera" name="carrera" type="text" value="Ing. en Sistemas Computacionales">
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button id="borrarUsuarioBtn" type="button" class="btn btn-danger">Borrar usuario</button>
+        <button type="submit" class="btn btn-primary">Guardar cambios</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="crearMateriaDialog">
+    <form id="crearMateriaForm">
+      <h2>Crear materia</h2>
+      <label for="materiaNombre">Nombre</label>
+      <input id="materiaNombre" name="nombre" type="text" required maxlength="150">
+      <label for="max_alumnos">Cupo máximo de alumnos</label>
+      <select id="max_alumnos" name="max_alumnos" required>
+        <option value="15">15</option>
+        <option value="20">20</option>
+        <option value="25">25</option>
+        <option value="30">30</option>
+        <option value="35">35</option>
+        <option value="40" selected>40</option>
+        <option value="45">45</option>
+        <option value="50">50</option>
+      </select>
+      <label class="unit-checkbox" for="materiaPorUnidades">
+        <input id="materiaPorUnidades" type="checkbox">
+        <span>Registrar asistencias por Unidad</span>
+      </label>
+      <div id="unidadesMateriaFields" hidden>
+        <label for="numeroUnidades">Número de unidades</label>
+        <input id="numeroUnidades" type="number" min="1" max="10" step="1" value="3">
+        <div id="nombresUnidades" class="unit-name-fields"></div>
+      </div>
+      <div class="time-range">
+        <div>
+          <label for="hora-inicio">Hora inicio</label>
+          <input id="hora-inicio" name="horaInicio" type="time" required>
+        </div>
+        <div>
+          <label for="hora-fin">Hora fin</label>
+          <input id="hora-fin" name="horaFin" type="time" required>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn btn-primary">Crear clase</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="unirseMateriaDialog">
+    <form id="unirseMateriaForm">
+      <h2>Unirse a una clase</h2>
+      <label for="codigoUnirse">Código de clase</label>
+      <input id="codigoUnirse" name="codigo_unirse" type="text" required minlength="6" maxlength="6" pattern="[A-Za-z0-9]{6}" autocomplete="off" aria-describedby="codigoUnirseAyuda">
+      <p id="codigoUnirseAyuda" class="muted">Ingresa el código de 6 caracteres que te dio tu docente.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancelar</button>
+        <button type="submit" class="btn btn-primary">Unirme</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="modalAsistenciaSesion" class="attendance-dialog">
+    <div class="attendance-dialog-head">
+      <h2 id="alumnosSesionTitulo">Alumnos de la sesión</h2>
+      <button type="button" class="btn btn-ghost btn-sm" data-close aria-label="Cerrar">Cerrar</button>
+    </div>
+    <label class="sr-only" for="filtroAlumnosSesion">Buscar alumnos</label>
+    <input id="filtroAlumnosSesion" type="text" placeholder="Buscar por matrícula o nombre">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr id="alumnosSesionEncabezados"><th>Matrícula</th><th>Nombre</th><th>Estado</th></tr>
+        </thead>
+        <tbody id="alumnosSesionTabla" aria-live="polite">
+          <tr><td colspan="3" class="empty">Selecciona una sesión para ver sus alumnos.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js?v=classroom-actions-2"></script>
+</body>
+</html>
